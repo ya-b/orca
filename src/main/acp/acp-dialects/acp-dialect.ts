@@ -217,6 +217,15 @@ export type AcpDialect = {
   modelEfforts?(model: ModelInfo): AcpAdvertisedEfforts
   /** Efforts of a listed model family that `models` advertises only as per-effort variants. */
   familyEfforts?(family: string, models: readonly ModelInfo[]): AcpAdvertisedEfforts | undefined
+  /** Session model ids that encode a selectable variant and effort, such as TRAE's Standard/Max rows. */
+  modelVariant?: {
+    parse(modelId: string): { model: string; max: boolean; effort?: string } | null
+    compose(model: string, max: boolean, effort?: string): string
+  }
+  /** A provider's bounded historical projection; live tool results remain unchanged. */
+  historyProjection?(method: string, params: unknown): unknown
+  /** Legacy replay can place the first reply before its opening user message. */
+  historyStartsWithAssistant?: true
   /** A saved model id the chat lists as another row and effort, e.g. a family's level id. */
   listedSelection?: StructuredAgentListedSelection
   /** Native thinking choices remain valid across models; the agent clamps unsupported levels. */

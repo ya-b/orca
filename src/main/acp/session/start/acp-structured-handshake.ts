@@ -146,6 +146,7 @@ export async function initializeAcpStructuredSession(
           const opened = await withAcpSessionOpen(launch, cwd, () =>
             connection.start(
               {
+                ...(launch.sessionParametersOnReopen ? launch.sessionParameters : {}),
                 cwd,
                 mcpServers: launch.mcpServers ?? [],
                 sessionId: resume.sessionId,
@@ -187,6 +188,7 @@ export async function initializeAcpStructuredSession(
     started = await withAcpSessionOpen(launch, launch.cwd, () =>
       connection.start(
         {
+          ...launch.sessionParameters,
           cwd: launch.cwd,
           mcpServers: launch.mcpServers ?? [],
           ...acpSessionStartMeta(spec, meta, sessionMeta),

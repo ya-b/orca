@@ -70,6 +70,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand & {
   toolFree?: { cwd: string }
   /** See `AcpInstructionsLaunch`. */
   sessionMeta?: Record<string, unknown>
+  sessionParameters?: Readonly<Record<string, unknown>>
+  sessionParametersOnReopen?: true
   takesSessionMeta?: AcpInstructionsLaunch['takesSessionMeta']
   sessionMetaOptional?: true
   aroundSessionOpen?: AcpInstructionsLaunch['aroundSessionOpen']
@@ -284,9 +286,11 @@ export function acpStructuredLaunchPart(
         prefixArgs,
         args: [...prefixArgs, ...args],
         fullAccess,
-        ...(instructions?.sessionMeta
+        ...(instructions?.sessionMeta || instructions?.sessionParameters
           ? {
               sessionMeta: instructions.sessionMeta,
+              sessionParameters: instructions.sessionParameters,
+              sessionParametersOnReopen: instructions.sessionParametersOnReopen,
               takesSessionMeta: instructions.takesSessionMeta,
               ...(instructions.sessionMetaOptional ? { sessionMetaOptional: true as const } : {})
             }

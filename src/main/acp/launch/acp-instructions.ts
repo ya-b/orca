@@ -26,6 +26,9 @@ export type AcpInstructionsLaunch = {
   env?: Record<string, string>
   /** `_meta` on `session/new`. */
   sessionMeta?: Record<string, unknown>
+  /** Top-level session extensions, applied before the host-owned cwd and session identity. */
+  sessionParameters?: Readonly<Record<string, unknown>>
+  sessionParametersOnReopen?: true
   /** Whether the agent's `initialize` says it takes `sessionMeta`; a session it doesn't never opens. */
   takesSessionMeta?: (initialized: InitializeResponse) => boolean
   /** An agent that doesn't take `sessionMeta` starts without it instead of refusing to start. */

@@ -124,7 +124,7 @@ export async function acquireAcpStructuredSession(input: {
     clientInfo: acpClientInfo(spec),
     // Only a chat can show a URL request's card, so other connections never advertise it.
     clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
-    retryBusyPrompts: spec.agent === 'omp',
+    retryBusyPrompts: spec.agent === 'omp' || spec.agent === 'trae',
     ...(spec.signIn ? { signIn: spec.signIn } : {}),
     ...acpRunRequests(launch, () => session, prompts),
     onExtensionNotification: (method, params) =>
@@ -217,12 +217,15 @@ export async function acquireAcpStructuredSession(input: {
     // What the agent replays is kept for catch-up, never written as it arrives.
     slot.history =
       attaching && spec.historyCatchUp
-        ? new AcpLoadHistory(providerSessionId, () =>
-            logger.warn(`${agentName} chat did not catch up on turns made outside it`, {
-              scope: 'acp-history-catch-up',
-              sessionId,
-              reason: 'replay-too-large'
-            })
+        ? new AcpLoadHistory(
+            providerSessionId,
+            () =>
+              logger.warn(`${agentName} chat did not catch up on turns made outside it`, {
+                scope: 'acp-history-catch-up',
+                sessionId,
+                reason: 'replay-too-large'
+              }),
+            spec.dialect.historyProjection
           )
         : null
     if (attaching) {

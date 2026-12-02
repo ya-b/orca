@@ -15,6 +15,7 @@ import { droidSettingsPathForTranscript } from '../scanners/droid/session-scanne
 import { resolveKimiSessionsDir } from '../scanners/kimi/session-scanner-kimi-paths'
 import { resolveMuseSessionsDir } from '../../../shared/agent-hook-listener/providers/muse/muse-session-log'
 import { KIRO_AGENT_SOURCE } from '../scanners/kiro/session-scanner-kiro-sources'
+import { resolveTraeCliHome } from '../../trae/trae-cli-home'
 
 import { OPENCLAW_AGENT_SOURCE } from '../scanners/openclaw/openclaw-session-layout'
 import { isOmpConversationDirectory } from '../scanners/omp/session-scanner-omp-subagent-transcripts'
@@ -78,6 +79,13 @@ type AiVaultAgentSourceTable = Record<
 
 // OpenCode and Antigravity use dedicated discovery for their storage layouts.
 export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
+  trae: {
+    rootDirs: (options, wslHomeDirs) => [
+      options.traeSessionsDir ?? join(resolveTraeCliHome(), 'sessions'),
+      ...wslHomeSessionDirs('trae', wslHomeDirs)
+    ],
+    extensions: ['.jsonl']
+  },
   claude: {
     rootDirs: (options, wslHomeDirs) =>
       claudeProjectsRootDirs({
