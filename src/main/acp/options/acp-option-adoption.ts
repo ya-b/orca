@@ -1,12 +1,13 @@
-import { acpChatModel, type AcpOptionWrite } from './acp-model-menu'
+import { acpChatModel, acpVariantModelEfforts, type AcpOptionWrite } from './acp-model-menu'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
-import type { SessionConfigOption } from '../generated/acp-protocol.generated'
+import type { SessionConfigOption, SessionModelState } from '../generated/acp-protocol.generated'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 type SelectorProof = Readonly<Record<string, string | undefined>> | null
 
 export type AcpAdoptionState = {
   dialect: AcpDialect
+  models: SessionModelState | null
   setConfigOptions(options: SessionConfigOption[]): void
   writing: number
   unsettledCount: number
@@ -84,7 +85,11 @@ export function acpAdoptConfigOptions(
     }
   }
   observe('model', state.select('model'))
-  observe('effort', state.effortOption())
+  const effortOpt = state.effortOption()
+  observe('effort', effortOpt)
+  if (settled && !effortOpt && acpVariantModelEfforts(state.dialect, configOptions, state.models)) {
+    state.unobserved.delete('effort')
+  }
   observe('fastMode', state.idSelect(state.dialect.fastConfigId))
   observe('thinking', state.idSelect(state.dialect.thinkingConfigId))
   const proof = state.selectorProof()

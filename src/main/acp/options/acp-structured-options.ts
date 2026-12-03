@@ -1,6 +1,8 @@
-import { acpEffortOption, acpSelectChoices, acpWithCurrentMode } from './acp-select-choices'
+import { acpEffortOption, acpWithCurrentMode } from './acp-select-choices'
 import {
   acpConcreteModelId,
+  acpCurrentModelAndEffort,
+  acpEffortAvailability,
   buildAcpOptionsMenu,
   resolveAcpOptionWrite,
   type AcpOptionWrite
@@ -155,6 +157,7 @@ export class AcpStructuredOptions {
   private adoptionState(): AcpAdoptionState {
     return {
       dialect: this.dialect,
+      models: this.models,
       setConfigOptions: (options) => {
         this.configOptions = options
       },
@@ -221,15 +224,16 @@ export class AcpStructuredOptions {
     if (variant) {
       return variant.offersEffort(value)
     }
-    const option = this.effortOption()
-    return !!(
-      option &&
-      (this.dialect.clampsUnlistedEffort ||
-        acpSelectChoices(option).some((choice) => choice.value === value))
-    )
+    return acpEffortAvailability(this.dialect, this.configOptions, this.models, value).offers
   }
 
-  refusesEffort = (value: string) => this.effortOption() !== null && !this.offersEffort(value)
+  refusesEffort = (value: string): boolean => {
+    const variant = this.variantOptions()
+    if (variant) {
+      return this.effortOption() !== null && !variant.offersEffort(value)
+    }
+    return acpEffortAvailability(this.dialect, this.configOptions, this.models, value).refuses
+  }
 
   write = (key: string, value: string): AcpOptionWrite | null => {
     const variant = this.variantOptions()
@@ -274,16 +278,7 @@ export class AcpStructuredOptions {
     if (variant) {
       return variant.read(this.forkSupport)
     }
-    const modelOption = this.select('model')
-    return buildAcpOptionsMenu({
-      dialect: this.dialect,
-      modelOption,
-      effortOption: this.effortOption(),
-      fastOption: this.idSelect(this.dialect.fastConfigId),
-      state: this.models,
-      currentModel: this.currentModelValue(modelOption),
-      forkSupport: this.forkSupport
-    })
+    return buildAcpOptionsMenu(this.dialect, this.configOptions, this.models, this.forkSupport)
   }
 
   /** Unpicked new-session default: null if unlisted, undefined if the session cannot establish it. */
@@ -317,16 +312,8 @@ export class AcpStructuredOptions {
     if (variant) {
       return variant.concreteModelId(this.models)
     }
-    return acpConcreteModelId(
-      this.currentModelValue(),
-      this.effortOption()?.currentValue,
-      this.models
-    )
-  }
-
-  private currentModelValue(modelOption = this.select('model')): string | undefined {
-    const raw = (modelOption?.currentValue ?? this.models?.currentModelId) || undefined
-    return raw && !this.dialect.invalidOptionValue?.('model', raw) ? raw : undefined
+    const { model, effort } = this.currentValues()
+    return acpConcreteModelId(model, effort, this.models, this.dialect, this.configOptions)
   }
 
   // Only the running values, so config notifications don't project the whole catalog again.
@@ -335,7 +322,7 @@ export class AcpStructuredOptions {
     if (variant) {
       return variant.current()
     }
-    return { model: this.currentModelValue(), effort: this.effortOption()?.currentValue }
+    return acpCurrentModelAndEffort(this.dialect, this.configOptions, this.models)
   }
 
   private effortOption = (): SelectOption | null => acpEffortOption(this.configOptions)

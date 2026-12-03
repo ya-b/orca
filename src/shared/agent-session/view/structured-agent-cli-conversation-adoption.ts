@@ -7,6 +7,7 @@ export const CLI_CONVERSATION_ADOPTING_AGENTS = {
   codex: ['codex'],
   trae: ['trae'],
   droid: ['droid'],
+  dsh: ['dsh'],
   grok: ['grok'],
   hermes: ['hermes'],
   kimi: ['kimi'],

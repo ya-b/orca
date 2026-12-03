@@ -17,6 +17,7 @@ export const AGENT_SESSION_HOME_SEGMENTS = {
   ],
   grok: [['.grok', 'sessions']],
   trae: [['.trae', 'cli', 'sessions']],
+  'grok-agent-host': [['.grok', 'agent-host', 'projects']],
   omp: [['.omp', 'agent', 'sessions']]
 } as const satisfies Record<string, readonly (readonly string[])[]>
 

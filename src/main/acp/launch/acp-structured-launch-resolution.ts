@@ -43,7 +43,7 @@ import {
 } from './acp-structured-launch-skill-roots'
 import { linkedSkillsSection } from '../../native-chat/native-chat-skill-roots'
 import { noteManagedServerUse } from '../../node-runtime/managed-runtime-release'
-import type { AcpInstructionsLaunch } from './acp-instructions'
+import { acpSessionOpenFields, type AcpInstructionsLaunch } from './acp-instructions'
 import { acpInstructionsWithVisuals, visualsByInstructions } from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
 import { withoutCallerIdentity } from '../../runtime/agent-session/environment/structured-session-child-env'
@@ -71,7 +71,6 @@ export type AcpStructuredLaunch = StructuredAgentCommand & {
   /** See `AcpInstructionsLaunch`. */
   sessionMeta?: Record<string, unknown>
   sessionParameters?: Readonly<Record<string, unknown>>
-  sessionParametersOnReopen?: true
   takesSessionMeta?: AcpInstructionsLaunch['takesSessionMeta']
   sessionMetaOptional?: true
   aroundSessionOpen?: AcpInstructionsLaunch['aroundSessionOpen']
@@ -90,6 +89,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand & {
   preparedAccount?: AcpPreparedAccount
   /** The launched program's version, when its check or managed release names it. */
   version?: string
+  /** The home this launch runs on (moved home before first turn, else the record's home). */
+  accountHome?: AgentSessionAccountHome
   /** The home this launch moved the chat to, which the chat keeps from now on. */
   launchedAccountHome?: AgentSessionAccountHome
   resume: {
@@ -108,6 +109,7 @@ export type AcpStructuredLaunch = StructuredAgentCommand & {
 export type AcpStructuredLaunchPartDeps = {
   savedSession: SavedProviderTurnReads
   resolveCommand?: typeof resolveCliCommand
+  resolveLaunchArgs?: () => Promise<string[]> | string[]
   homePath?: string
   inheritedEnv?: NodeJS.ProcessEnv
   probeVersion?: AgentCliVersionReader
@@ -119,7 +121,11 @@ export type {
   AcpLaunchInvocationDeps,
   AcpLaunchSettings
 } from './acp-launch-invocation'
-import type { AcpLaunchInvocation, AcpLaunchInvocationDeps } from './acp-launch-invocation'
+import {
+  resolveAcpLaunchUserOverrides,
+  type AcpLaunchInvocation,
+  type AcpLaunchInvocationDeps
+} from './acp-launch-invocation'
 
 /** Resolve chats and probes consistently; optionally refresh once after a missing-program lookup. */
 export function resolveAcpLaunchInvocation(
@@ -219,6 +225,12 @@ export function acpStructuredLaunchPart(
     if (launchVersion.status === 'tooOld') {
       throw AgentCliInstallationError.tooOld(spec.agent, launchVersion)
     }
+    const { userArgs, kept, fullAccess } = await resolveAcpLaunchUserOverrides(
+      invocation,
+      basis,
+      deps.resolveLaunchArgs,
+      cwd
+    )
     const inherited = deps.inheritedEnv ?? process.env
     const skill = await loadAcpSkillRoots(spec, deps, {
       sessionId: identity.sessionId,
@@ -264,7 +276,6 @@ export function acpStructuredLaunchPart(
     )
     const instructions = delivered.launch
     const visualsLoaded = skillLoaded ?? (delivered.visuals ? visuals : null)
-    const fullAccess = basis.permissionMode === 'full-access'
     // The host list's never shares a name with the agent's own (above).
     // A loader that needs the agent's version reads nothing without it (a kept agent's launch).
     const ownRead = !spec.ownMcpServers || (launchedVersion ?? null) !== null
@@ -275,6 +286,7 @@ export function acpStructuredLaunchPart(
     const model = spec.launchesWithModel && !head ? record.options?.model : undefined
     const args = [
       ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], model }),
+      ...userArgs,
       ...(skill?.args ?? []),
       ...(instructions?.args ?? [])
     ]
@@ -286,15 +298,7 @@ export function acpStructuredLaunchPart(
         prefixArgs,
         args: [...prefixArgs, ...args],
         fullAccess,
-        ...(instructions?.sessionMeta || instructions?.sessionParameters
-          ? {
-              sessionMeta: instructions.sessionMeta,
-              sessionParameters: instructions.sessionParameters,
-              sessionParametersOnReopen: instructions.sessionParametersOnReopen,
-              takesSessionMeta: instructions.takesSessionMeta,
-              ...(instructions.sessionMetaOptional ? { sessionMetaOptional: true as const } : {})
-            }
-          : {}),
+        ...acpSessionOpenFields(instructions),
         ...(instructions?.aroundSessionOpen
           ? { aroundSessionOpen: instructions.aroundSessionOpen }
           : {}),
@@ -305,8 +309,9 @@ export function acpStructuredLaunchPart(
         ...(tools.appBound ? { appBoundGrants: true as const } : {}),
         ...(model ? { launchModel: model } : {}),
         ...(launchedVersion ? { version: launchedVersion } : {}),
+        accountHome,
         ...(movedHome ? { launchedAccountHome: movedHome } : {}),
-        ...(invocation.kept ? { kept: invocation.kept } : {}),
+        ...(kept ? { kept } : {}),
         resume: await resolveAcpLaunchResume({
           agent: spec.agent,
           sessionId: identity.sessionId,

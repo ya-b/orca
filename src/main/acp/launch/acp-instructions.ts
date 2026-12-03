@@ -26,9 +26,8 @@ export type AcpInstructionsLaunch = {
   env?: Record<string, string>
   /** `_meta` on `session/new`. */
   sessionMeta?: Record<string, unknown>
-  /** Top-level session extensions, applied before the host-owned cwd and session identity. */
+  /** Top-level session extensions, sent with every `session/new` and `session/load`. */
   sessionParameters?: Readonly<Record<string, unknown>>
-  sessionParametersOnReopen?: true
   /** Whether the agent's `initialize` says it takes `sessionMeta`; a session it doesn't never opens. */
   takesSessionMeta?: (initialized: InitializeResponse) => boolean
   /** An agent that doesn't take `sessionMeta` starts without it instead of refusing to start. */
@@ -37,6 +36,24 @@ export type AcpInstructionsLaunch = {
   aroundSessionOpen?: (cwd: string) => Promise<() => Promise<void>>
   /** Removes what this launch wrote once its child has exited or the launch is abandoned. */
   release?: () => Promise<void>
+}
+
+/** The session-open fields a launch carries from its instructions. */
+export function acpSessionOpenFields(
+  instructions: AcpInstructionsLaunch | null | undefined
+): Pick<
+  AcpInstructionsLaunch,
+  'sessionMeta' | 'sessionParameters' | 'takesSessionMeta' | 'sessionMetaOptional'
+> {
+  if (!instructions?.sessionMeta && !instructions?.sessionParameters) {
+    return {}
+  }
+  return {
+    sessionMeta: instructions.sessionMeta,
+    sessionParameters: instructions.sessionParameters,
+    takesSessionMeta: instructions.takesSessionMeta,
+    ...(instructions.sessionMetaOptional ? { sessionMetaOptional: true as const } : {})
+  }
 }
 
 /** Opens a session with what `aroundSessionOpen` places there for the open. A failed undo never
@@ -246,6 +263,25 @@ export const deliverCopilotInstructions = givenEachStart(async ({ text, folder, 
   }
   const inherited = env.COPILOT_CUSTOM_INSTRUCTIONS_DIRS?.trim()
   return { env: { COPILOT_CUSTOM_INSTRUCTIONS_DIRS: inherited ? `${inherited},${dir}` : dir } }
+})
+
+// DSH mounts standing instructions via a per-launch Cordis `--patch` plugin without modifying
+// workspace files; `interpolate: false` keeps `{{...}}` text literal (checked live on 0.2.2-rc.5).
+export const deliverDshInstructions = givenEachStart(async ({ text, emptyFolder }) => {
+  const dir = await emptyFolder()
+  const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
+  try {
+    const pluginPath = join(dir, 'orca-instructions.mjs')
+    const patchPath = join(dir, 'orca-instructions.patch.json')
+    const plugin = `export const inject = ['systemPrompt']\nexport function apply(ctx) {\n  ctx.systemPrompt.section({ name: 'orca-instructions', order: 900, text: ${JSON.stringify(text)}, interpolate: false })\n}\n`
+    const patch = JSON.stringify([{ insert: [{ id: 'orca-instructions', name: pluginPath }] }])
+    await writeFile(pluginPath, plugin, { mode: 0o600 })
+    await writeFile(patchPath, patch, { mode: 0o600 })
+    return { args: ['--patch', patchPath], release }
+  } catch (error: unknown) {
+    await release()
+    throw error
+  }
 })
 
 async function instructionsRoot(dataDirectory: string, sessionId: string): Promise<string> {

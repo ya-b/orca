@@ -28,8 +28,7 @@ const TRAE_INSTRUCTIONS: AcpInstructionsDelivery = {
   launch: async ({ text }) => ({
     sessionParameters: {
       systemPrompt: { mode: 'append', content: [{ type: 'text', text }] }
-    },
-    sessionParametersOnReopen: true
+    }
   })
 }
 
