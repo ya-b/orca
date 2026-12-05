@@ -301,11 +301,24 @@ export class AcpStructuredOptions {
   reportedPermissionMode(
     values: Readonly<Partial<Record<string, string>>> | undefined
   ): string | null {
-    return acpReportedPermissionMode(this.applied, this.select('mode')?.currentValue, values)
+    return acpReportedPermissionMode(
+      this.applied,
+      this.select(this.permissionCategory())?.currentValue,
+      values
+    )
   }
 
   // Match the mode category rather than assuming an agent's config ID.
   modeConfigId = (): string => this.select('mode')?.id ?? 'mode'
+
+  private permissionCategory = (): string => this.dialect.permissionConfig?.category ?? 'mode'
+
+  permissionConfigId = (): string =>
+    this.select(this.permissionCategory())?.id ?? this.dialect.permissionConfig?.defaultId ?? 'mode'
+
+  hasPermissionConfigOption = (): boolean =>
+    this.select(this.permissionCategory()) !== null ||
+    this.idSelect(this.dialect.permissionConfig?.defaultId) !== null
 
   concreteModelId = (): string | undefined => {
     const variant = this.variantOptions()

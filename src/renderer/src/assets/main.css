@@ -66,6 +66,7 @@
   --color-chat-foreground: var(--chat-foreground);
   --color-chat-foreground-strong: var(--chat-foreground-strong);
   --color-chat-foreground-faint: var(--chat-foreground-faint);
+  --color-chat-hint: var(--chat-hint);
   --color-chat-unread: var(--chat-unread);
   --color-chat-user-surface: var(--chat-user-surface);
   --color-chat-user-border: var(--chat-user-border);
@@ -293,6 +294,7 @@
   --chat-foreground-mix: 88%;
   --chat-strong-mix: 98%;
   --chat-faint-mix: 100%;
+  --chat-hint-mix: 72%;
   --chat-user-mix: 4%;
   --chat-user-border-mix: 7%;
   --chat-code-mix: 2%;
@@ -466,6 +468,7 @@
   --chat-foreground-mix: 88%;
   --chat-strong-mix: 98%;
   --chat-faint-mix: 83%;
+  --chat-hint-mix: 67%;
   --chat-user-mix: 7%;
   --chat-user-border-mix: 6%;
   --chat-code-mix: 3.5%;
@@ -922,17 +925,22 @@ body[data-modal-overlay-open]
 [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled='true']
   [data-close-button] {
-  /* Override Sonner’s dark defaults so the close icon contrasts in both themes. */
-  color: var(--popover-foreground);
-  background: var(--popover);
+  /* Pin to the top-right corner and match NoticeCloseButton contrast in both themes. */
+  left: unset;
+  right: 0;
+  width: 24px;
+  height: 24px;
+  transform: translate(42%, -42%);
+  color: var(--notice-description);
+  background: var(--notice-surface);
   border-color: var(--notice-border);
 }
 
 [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled='true']
   [data-close-button]:hover {
-  color: var(--accent-foreground);
-  background: var(--accent);
+  color: var(--notice-accent-foreground);
+  background: var(--notice-accent);
   border-color: var(--notice-border);
 }
 
@@ -973,6 +981,12 @@ body[data-modal-overlay-open]
       var(--chat-source-muted-foreground) var(--chat-faint-mix),
       var(--chat-canvas)
     )
+  );
+  /* A composer's idle hint: about 3:1 on the default composer, paler than faint text. */
+  --chat-hint: color-mix(
+    in srgb,
+    var(--chat-foreground-faint) var(--chat-hint-mix),
+    var(--chat-canvas)
   );
   --chat-user-surface: var(
     --chat-user-message,
@@ -2317,6 +2331,43 @@ html.native-shell .app-layout {
   box-shadow: none;
 }
 
+/* Keep shimmer on the compositor: animate transform on a clipped pseudo-element instead of background-position. */
+@keyframes orca-palette-skeleton-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.palette-skeleton-bar {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+
+.palette-skeleton-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--foreground) 7%, transparent) 50%,
+    transparent 100%
+  );
+  will-change: transform;
+  animation: orca-palette-skeleton-shimmer 1.45s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .palette-skeleton-bar::after {
+    animation: none;
+    display: none;
+  }
+}
+
 [data-file-explorer-row][data-selected='true'] {
   /* Why: flat bg-accent ≈ panel background in light mode, so selection mixes
      foreground into accent and adds an inset ring to stay legible in both themes. */
@@ -2392,7 +2443,7 @@ html.native-shell .app-layout {
   box-shadow: 0 1px 2px color-mix(in srgb, var(--worktree-sidebar-foreground) 3%, transparent);
 }
 
-/* Experimental v2 card style: borderless native list selection (a theme's active border still wins).
+/* Minimal (v2) card style: borderless native list selection (a theme's active border still wins).
    Hover skips active cards: navigation sets the active attribute before React drops the hover class.
    Must stay before the family-root rule, which ties on specificity and has to keep winning. */
 .worktree-sidebar-card-hover[data-worktree-card-v2]:not([data-worktree-card-selected]):not(
@@ -3143,6 +3194,20 @@ html.native-shell .app-layout {
   }
 }
 
+/* The previous bot update line stays in place as it fades out. */
+.native-chat-bot-fold-outgoing {
+  animation: native-chat-bot-fold-outgoing 240ms both;
+}
+
+@keyframes native-chat-bot-fold-outgoing {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 /* Duration matches EDITOR_REVEAL_FLASH_MS; a fade only, so it stays under reduced motion. */
 .editor-reveal-flash {
   position: absolute;
@@ -3879,7 +3944,6 @@ html.native-shell .app-layout {
   color: var(--muted-foreground);
   font-style: normal;
   opacity: 0.75;
-  margin-left: 3em;
 }
 
 .monaco-editor .orca-conflict-marker-label {
@@ -4125,7 +4189,7 @@ html.native-shell .app-layout {
     border-width: 0;
   }
   57% {
-    max-width: 104px;
+    max-width: 90px;
     padding-inline: 8px;
     border-width: 1px;
   }

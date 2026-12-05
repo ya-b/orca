@@ -5,6 +5,7 @@ import { lstat, mkdir, readdir, rename, rm, rmdir, unlink, writeFile } from 'nod
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
+import { nativeChatVisualsScratchNote } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { withOpenCodeInstructionsFile } from '../../opencode/opencode-inline-config'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
@@ -28,6 +29,8 @@ export type AcpInstructionsLaunch = {
   sessionMeta?: Record<string, unknown>
   /** Top-level session extensions, sent with every `session/new` and `session/load`. */
   sessionParameters?: Readonly<Record<string, unknown>>
+  /** Resume-only `_meta` for shared servers (e.g. per-chat visuals scratch path). */
+  resumeSessionMeta?: Record<string, unknown>
   /** Whether the agent's `initialize` says it takes `sessionMeta`; a session it doesn't never opens. */
   takesSessionMeta?: (initialized: InitializeResponse) => boolean
   /** An agent that doesn't take `sessionMeta` starts without it instead of refusing to start. */
@@ -36,24 +39,6 @@ export type AcpInstructionsLaunch = {
   aroundSessionOpen?: (cwd: string) => Promise<() => Promise<void>>
   /** Removes what this launch wrote once its child has exited or the launch is abandoned. */
   release?: () => Promise<void>
-}
-
-/** The session-open fields a launch carries from its instructions. */
-export function acpSessionOpenFields(
-  instructions: AcpInstructionsLaunch | null | undefined
-): Pick<
-  AcpInstructionsLaunch,
-  'sessionMeta' | 'sessionParameters' | 'takesSessionMeta' | 'sessionMetaOptional'
-> {
-  if (!instructions?.sessionMeta && !instructions?.sessionParameters) {
-    return {}
-  }
-  return {
-    sessionMeta: instructions.sessionMeta,
-    sessionParameters: instructions.sessionParameters,
-    takesSessionMeta: instructions.takesSessionMeta,
-    ...(instructions.sessionMetaOptional ? { sessionMetaOptional: true as const } : {})
-  }
 }
 
 /** Opens a session with what `aroundSessionOpen` places there for the open. A failed undo never
@@ -78,6 +63,8 @@ export type AcpInstructionsDelivery = {
    *  otherwise a reopened one keeps the text it began with. */
   eachStart: boolean
   launch: AcpInstructionsLaunchInput
+  /** Optional resume-only session `_meta` delivering a shared server's per-chat visuals scratch path. */
+  resumeVisualsMeta?: (scratchFolder: string) => Record<string, unknown>
 }
 
 type AcpInstructionsLaunchInput = (input: {
@@ -126,15 +113,20 @@ export function antigravityTakesSystemPrompt(initialized: InitializeResponse): b
 
 // agy keeps them with the session, so a reopened conversation keeps the preamble it began with,
 // in a new process too (checked live on 1.5.20).
-export const deliverAntigravityInstructions = keptWithSession(async ({ text, cwd }) => {
-  // agy also reads the folder's GEMINI.md, where Gemini CLI chats (bots now on Antigravity) left
-  // Orca's old copy of these instructions.
-  await removeFolderContextFile(cwd, 'GEMINI.md', 'Gemini').catch(() => undefined)
-  return {
-    sessionMeta: { antigravity: { systemPrompt: { append: text } } },
-    takesSessionMeta: antigravityTakesSystemPrompt
-  }
-})
+export const deliverAntigravityInstructions: AcpInstructionsDelivery = {
+  ...keptWithSession(async ({ text, cwd }) => {
+    // agy also reads the folder's GEMINI.md, where a bot that ran on Gemini CLI before moving to
+    // Antigravity left Orca's copy of these instructions.
+    await removeFolderContextFile(cwd, 'GEMINI.md', 'Gemini').catch(() => undefined)
+    return {
+      sessionMeta: { antigravity: { systemPrompt: { append: text } } },
+      takesSessionMeta: antigravityTakesSystemPrompt
+    }
+  }),
+  resumeVisualsMeta: (folder) => ({
+    antigravity: { systemPrompt: { append: nativeChatVisualsScratchNote(folder) } }
+  })
+}
 
 /** OpenCode 1.x and its forks: appended to the user's own inline instructions in `variable`, never
  *  replacing them. */
@@ -219,6 +211,13 @@ export const deliverKimiInstructions = keptWithSession(async ({ text, cwd }) => 
 export const deliverGooseInstructions = givenEachStart(async ({ text, cwd }) => {
   await writeFolderContextFile(cwd, '.goosehints', 'Goose', text)
   return {}
+})
+
+// Gemini ignores `_meta` and builds its context from the folder's GEMINI.md at every start, a
+// reopen and each compression included, but reads it only in a trusted folder, so the launch trusts it.
+export const deliverGeminiInstructions = givenEachStart(async ({ text, cwd }) => {
+  await writeFolderContextFile(cwd, 'GEMINI.md', 'Gemini', text)
+  return { env: { GEMINI_CLI_TRUST_WORKSPACE: 'true' } }
 })
 
 // Qwen rebuilds its system prompt from the folder's QWEN.md at every start, reopens included
